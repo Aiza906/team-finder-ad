@@ -1,70 +1,66 @@
 from django.contrib.auth import login, logout, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import PasswordChangeForm
-from django.core.paginator import Paginator
 from django.shortcuts import get_object_or_404, redirect, render
 
-from .forms import UserLoginForm, UserRegisterForm
+from core.services import paginate
+
+from .constants import PAGE_SIZE
+from .forms import UserEditForm, UserLoginForm, UserRegisterForm
 from .models import User
 
 
 def register(request):
-    if request.method == 'POST':
-        form = UserRegisterForm(request.POST)
-        if form.is_valid():
-            user = form.save()
-            login(request, user)
-            return redirect('projects:project_list')
-    else:
-        form = UserRegisterForm()
+    form = UserRegisterForm(request.POST or None)
+    if form.is_valid():
+        user = form.save()
+        login(request, user)
+        return redirect('projects:project_list')
     return render(request, 'users/register.html', {'form': form})
 
+
 def user_login(request):
-    if request.method == 'POST':
-        form = UserLoginForm(data=request.POST)
-        if form.is_valid():
-            user = form.get_user()
-            login(request, user)
-            return redirect('projects:project_list')
-    else:
-        form = UserLoginForm()
+    form = UserLoginForm(data=request.POST or None)
+    if form.is_valid():
+        user = form.get_user()
+        login(request, user)
+        return redirect('projects:project_list')
     return render(request, 'users/login.html', {'form': form})
+
 
 def user_logout(request):
     logout(request)
     return redirect('projects:project_list')
 
-def user_detail(request, pk):
-    user = get_object_or_404(User, pk=pk)
+
+def user_detail(request, user_id):
+    user = get_object_or_404(User, pk=user_id)
     projects = user.owned_projects.all()
     return render(request, 'users/user-details.html', {'user': user, 'projects': projects})
 
+
 @login_required
 def edit_profile(request):
-    if request.method == 'POST':
-        user = request.user
-        user.name = request.POST.get('name', user.name)
-        user.surname = request.POST.get('surname', user.surname)
-        user.about = request.POST.get('about', user.about)
-        user.phone = request.POST.get('phone', user.phone)
-        user.github_url = request.POST.get('github_url', user.github_url)
-        if 'avatar' in request.FILES:
-            user.avatar = request.FILES['avatar']
-        user.save()
-        return redirect('user_detail', pk=user.pk)
-    return render(request, 'users/edit_profile.html')
+    form = UserEditForm(
+        request.POST or None,
+        request.FILES or None,
+        instance=request.user
+    )
+    if form.is_valid():
+        form.save()
+        return redirect('users:user_detail', user_id=request.user.pk)
+    return render(request, 'users/edit_profile.html', {'form': form})
+
 
 @login_required
 def change_password(request):
-    if request.method == 'POST':
-        form = PasswordChangeForm(request.user, request.POST)
-        if form.is_valid():
-            user = form.save()
-            update_session_auth_hash(request, user)
-            return redirect('user_detail', pk=request.user.pk)
-    else:
-        form = PasswordChangeForm(request.user)
+    form = PasswordChangeForm(request.user, request.POST or None)
+    if form.is_valid():
+        user = form.save()
+        update_session_auth_hash(request, user)
+        return redirect('users:user_detail', user_id=request.user.pk)
     return render(request, 'users/change_password.html', {'form': form})
+
 
 def user_list(request):
     users = User.objects.all().order_by('-id')
@@ -74,22 +70,20 @@ def user_list(request):
         if active_filter == 'owners-of-favorite-projects':
             favorite_projects = request.user.favorites.all()
             users = User.objects.filter(owned_projects__in=favorite_projects).distinct()
-        
+
         elif active_filter == 'owners-of-participating-projects':
             my_projects = request.user.participating_projects.all()
             users = User.objects.filter(owned_projects__in=my_projects).distinct()
-        
+
         elif active_filter == 'interested-in-my-projects':
             my_projects = request.user.owned_projects.all()
             users = User.objects.filter(favorites__in=my_projects).distinct()
-        
+
         elif active_filter == 'participants-of-my-projects':
             my_projects = request.user.owned_projects.all()
             users = User.objects.filter(participating_projects__in=my_projects).distinct()
 
-    paginator = Paginator(users, 12)
-    page_number = request.GET.get('page')
-    page_obj = paginator.get_page(page_number)
+    page_obj = paginate(request, users, page_size=PAGE_SIZE)
 
     return render(request, 'users/participants.html', {
         'participants': page_obj,

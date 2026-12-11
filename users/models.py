@@ -1,40 +1,98 @@
-from django.contrib.auth.base_user import BaseUserManager
+from io import BytesIO
+import random
+
 from django.contrib.auth.models import AbstractUser
+from django.core.files.base import ContentFile
 from django.db import models
+from django.urls import reverse
+from PIL import Image, ImageDraw, ImageFont
+
+from .constants import (
+    USER_ABOUT_MAX_LENGTH,
+    USER_NAME_MAX_LENGTH,
+    USER_PHONE_MAX_LENGTH,
+    USER_SURNAME_MAX_LENGTH,
+)
+from .managers import UserManager
 
 
-class CustomUserManager(BaseUserManager):
-    def create_user(self, email, password=None, **extra_fields):
-        if not email:
-            raise ValueError('The Email field must be set')
-        email = self.normalize_email(email)
-        user = self.model(email=email, **extra_fields)
-        user.set_password(password)
-        user.save(using=self._db)
-        return user
-
-    def create_superuser(self, email, password=None, **extra_fields):
-        extra_fields.setdefault('is_staff', True)
-        extra_fields.setdefault('is_superuser', True)
-        return self.create_user(email, password, **extra_fields)
 class User(AbstractUser):
     username = None
-    email = models.EmailField(unique=True)
-    name = models.CharField(max_length=124)
-    surname = models.CharField(max_length=124)
-    avatar = models.ImageField(upload_to='avatars/', blank=True, null=True)
-    phone = models.CharField(max_length=12, blank=True)
-    github_url = models.URLField(blank=True)
-    about = models.TextField(max_length=256, blank=True)
+    email = models.EmailField(unique=True, verbose_name='Email')
+    name = models.CharField(
+        max_length=USER_NAME_MAX_LENGTH,
+        verbose_name='Имя'
+    )
+    surname = models.CharField(
+        max_length=USER_SURNAME_MAX_LENGTH,
+        verbose_name='Фамилия'
+    )
+    avatar = models.ImageField(
+        upload_to='avatars/',
+        blank=True,
+        null=True,
+        verbose_name='Аватар'
+    )
+    phone = models.CharField(
+        max_length=USER_PHONE_MAX_LENGTH,
+        blank=True,
+        verbose_name='Телефон'
+    )
+    github_url = models.URLField(blank=True, verbose_name='Ссылка на GitHub')
+    about = models.TextField(
+        max_length=USER_ABOUT_MAX_LENGTH,
+        blank=True,
+        verbose_name='О себе'
+    )
     favorites = models.ManyToManyField(
         'projects.Project',
         related_name='interested_users',
-        blank=True
+        blank=True,
+        verbose_name='Избранные проекты'
     )
-    objects = CustomUserManager() 
+    objects = UserManager()
 
     USERNAME_FIELD = 'email'
     REQUIRED_FIELDS = ['name', 'surname']
 
+    class Meta:
+        verbose_name = 'Пользователь'
+        verbose_name_plural = 'Пользователи'
+
     def __str__(self):
         return f"{self.name} {self.surname}"
+
+    def get_absolute_url(self):
+        return reverse('users:user_detail', args=[str(self.pk)])
+
+    def save(self, *args, **kwargs):
+        if not self.avatar and self.name:
+            self.avatar = self.generate_avatar()
+        super().save(*args, **kwargs)
+
+    def generate_avatar(self):
+        # Создаём однотонную картинку с первой буквой имени
+        letter = self.name[0].upper()
+        colors = ['#FF6B6B', '#4ECDC4', '#45B7D1', '#96CEB4', '#FFEEAD', '#D4A5A5', '#9B59B6']
+        bg_color = random.choice(colors)
+
+        image = Image.new('RGB', (200, 200), bg_color)
+        draw = ImageDraw.Draw(image)
+
+        try:
+            font = ImageFont.truetype('arial.ttf', 100)
+        except IOError:
+            font = ImageFont.load_default()
+
+        # Центрируем букву
+        bbox = draw.textbbox((0, 0), letter, font=font)
+        text_width = bbox[2] - bbox[0]
+        text_height = bbox[3] - bbox[1]
+        position = ((200 - text_width) / 2, (200 - text_height) / 2 - 10)
+        draw.text(position, letter, fill='white', font=font)
+
+        # Сохраняем в BytesIO и возвращаем ContentFile
+        buffer = BytesIO()
+        image.save(buffer, format='PNG')
+        return ContentFile(buffer.getvalue(), name=f'{self.email}_avatar.png')
+    
