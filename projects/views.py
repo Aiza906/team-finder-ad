@@ -1,10 +1,12 @@
-from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.http import JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
-from .models import Project
+
 from .forms import ProjectForm
+from .models import Project
+
 
 def project_list(request):
     projects = Project.objects.all().order_by('-created_at')
