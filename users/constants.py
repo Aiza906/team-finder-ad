@@ -1,5 +1,20 @@
+from enum import StrEnum
+
+
 USER_NAME_MAX_LENGTH = 124
 USER_SURNAME_MAX_LENGTH = 124
 USER_PHONE_MAX_LENGTH = 12
 USER_ABOUT_MAX_LENGTH = 256
 PAGE_SIZE = 12
+AVATAR_SIZE = 200
+AVATAR_TEXT_COLOR = 'white'
+AVATAR_FONT_NAME = 'arial.ttf'
+
+class AvatarColor(StrEnum):
+    RED = '#FF6B6B'
+    TEAL = '#4ECDC4'
+    BLUE = '#45B7D1'
+    GREEN = '#96CEB4'
+    YELLOW = '#FFEEAD'
+    PINK = '#D4A5A5'
+    PURPLE = '#9B59B6'

@@ -12,6 +12,10 @@ from .constants import (
     USER_NAME_MAX_LENGTH,
     USER_PHONE_MAX_LENGTH,
     USER_SURNAME_MAX_LENGTH,
+    AVATAR_SIZE,
+    AVATAR_TEXT_COLOR,
+    AVATAR_FONT_NAME,
+    AvatarColor,
 )
 from .managers import UserManager
 
@@ -73,25 +77,31 @@ class User(AbstractUser):
     def generate_avatar(self):
         # Создаём однотонную картинку с первой буквой имени
         letter = self.name[0].upper()
-        colors = ['#FF6B6B', '#4ECDC4', '#45B7D1', '#96CEB4', '#FFEEAD', '#D4A5A5', '#9B59B6']
-        bg_color = random.choice(colors)
+        # Берём случайный цвет из enum
+        bg_color = random.choice(list(AvatarColor)).value
 
-        image = Image.new('RGB', (200, 200), bg_color)
+        image = Image.new('RGB', (AVATAR_SIZE, AVATAR_SIZE), bg_color)
         draw = ImageDraw.Draw(image)
 
-        try:
-            font = ImageFont.truetype('arial.ttf', 100)
-        except IOError:
-            font = ImageFont.load_default()
+        font_size = AVATAR_SIZE // 2
 
-        # Центрируем букву
+        try:
+            font = ImageFont.truetype(AVATAR_FONT_NAME, font_size)
+        except IOError:
+            try:
+                font = ImageFont.load_default(size=font_size)
+            except TypeError:
+                font = ImageFont.load_default()
+
         bbox = draw.textbbox((0, 0), letter, font=font)
         text_width = bbox[2] - bbox[0]
         text_height = bbox[3] - bbox[1]
-        position = ((200 - text_width) / 2, (200 - text_height) / 2 - 10)
-        draw.text(position, letter, fill='white', font=font)
+        position = (
+            (AVATAR_SIZE - text_width) / 2,
+            (AVATAR_SIZE - text_height) / 2 - (AVATAR_SIZE * 0.05)
+        )
+        draw.text(position, letter, fill=AVATAR_TEXT_COLOR, font=font)
 
-        # Сохраняем в BytesIO и возвращаем ContentFile
         buffer = BytesIO()
         image.save(buffer, format='PNG')
         return ContentFile(buffer.getvalue(), name=f'{self.email}_avatar.png')
